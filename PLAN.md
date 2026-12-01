@@ -8,5 +8,5 @@
 - [x] **M5** Timers (reminder, NO_RESPONSE, deadline sweep); summary exactly once; `engine.yml`, `ci.yml`; `vercel.json` daily cron
 - [x] **M6** UI: Deal Desk (upload, clock, board, drawer, needs-you, ROI, fee drift, decline reasons, scorecard), simulator, outbox, how-it-works
 - [x] **M7** Hardening: concurrency/idempotency, injection, Gemini-down, guard, size/type limits, keyboard/ARIA pass
-- [ ] **M8** Live deploy: GitHub repo public, Vercel linked, Neon + Resend credentials, pinger, demo video
+- [ ] **M8** Live deploy: GitHub repo public, Vercel linked, Neon + Gmail OAuth credentials, pinger, demo video
 - [ ] Replace `tests/contract.test.ts` input with the official test example when it arrives
