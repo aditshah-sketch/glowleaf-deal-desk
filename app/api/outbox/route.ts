@@ -18,7 +18,7 @@ export const GET = safe(async (req: Request) => {
   const withBody = url.searchParams.get("body") !== "0";
   const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") ?? 200) || 200));
   const rows = batchId
-    ? await db.query<MessageRow>(`select * from messages where direction='OUT' and batch_id=$1 order by created_at asc, subject asc`, [batchId])
+    ? await db.query<MessageRow>(`select * from messages where direction='OUT' and batch_id=$1 order by created_at asc, (kind = 'SUMMARY') asc, subject asc`, [batchId])
     : await db.query<MessageRow>(`select * from messages where direction='OUT' order by created_at desc limit $1`, [limit]);
   return json({ ok: true, count: rows.length, emails: rows.map((m) => publicMessage(m, withBody)) });
 });
