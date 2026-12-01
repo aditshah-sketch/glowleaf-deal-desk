@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/lib/db";
 import { setAiImpl } from "@/lib/ai";
 import { processReply, tick } from "@/lib/engine";
-import { setReceivedFetcher } from "@/lib/inbound";
 import { RIYA, allOutbound, batch, freshDb, inviteRow, outbox, reply, roster, summary, tickFF, upload } from "./helpers";
 
 beforeEach(freshDb);
@@ -210,15 +209,26 @@ describe("scenarios G1–G30 (standard ₹10,000, max ₹14,000)", () => {
     const r = await reply({ from: "stranger@example.com", subject: "hi", text: "who is this?" });
     expect(r.body).toMatchObject({ ok: true, state_after: "UNMATCHED" });
   });
-  it("G26 duplicate Resend webhook delivery is processed once", async () => {
+  it("G26 the same Gmail message seen twice is processed once; Gmail thread routes the reply", async () => {
     const b = await start();
-    const { markWebhookProcessed, processReceivedEmail } = await import("@/lib/inbound");
-    setReceivedFetcher(async () => ({ from: EMAIL, subject: "Re: [INV-001]", text: "Can we do 12k?", html: null, message_id: "<x@y>", headers: {} }));
-    expect(await markWebhookProcessed("email_123")).toBe(true);
-    await processReceivedEmail("email_123");
-    expect(await markWebhookProcessed("email_123")).toBe(false);
-    setReceivedFetcher(null);
+    const { pollInbox, setInboxProvider } = await import("@/lib/inbound");
+    const db = await getDb();
+    await db.query(`update messages set meta = meta || '{"thread_id":"t-123"}'::jsonb where batch_id=$1 and kind='INVITE'`, [b]);
+    const read: string[] = [];
+    setInboxProvider({
+      list: async () => ["m1", "m1"],
+      get: async (id) => ({ id, threadId: "t-123", from: "Riya <riya.kapoor@example.com>", subject: "Re: hello", text: "Can we do 12k?\n\nOn Mon wrote:\n> offer", html: null, message_id: "<r1@mail>", in_reply_to: null, references: null }),
+      markRead: async (id) => {
+        read.push(id);
+      },
+    });
+    const r1 = await pollInbox();
+    const r2 = await pollInbox();
+    setInboxProvider(null);
+    expect(r1).toMatchObject({ processed: 1, duplicates: 1 });
+    expect(r2).toMatchObject({ processed: 0, duplicates: 2 });
     expect((await inv(b)).final_fee).toBe(12000);
+    expect(read.length).toBeGreaterThan(0);
   });
   it("G27 Gemini down or invalid JSON: heuristics and templates", async () => {
     setAiImpl(async () => {

@@ -1,5 +1,7 @@
-// Mail adapter. EMAIL_MODE=log stores only. Reserved test domains are never sent to.
+// Mail adapter (Gmail API over OAuth). EMAIL_MODE=log stores only.
+// Reserved test domains are never sent to.
 import { config } from "./config";
+import { gmailConfigured, gmailSend } from "./gmail";
 
 export type Delivery = "SENT" | "SIMULATED" | "SKIPPED_SUPPRESSED" | "FAILED";
 
@@ -12,11 +14,14 @@ export interface OutgoingMail {
   messageId: string;
   inReplyTo?: string | null;
   references?: string[];
+  threadId?: string | null;
 }
 
 export interface SendResult {
   delivery: Delivery;
   providerId: string | null;
+  threadId?: string | null;
+  messageIdHeader?: string | null;
   note?: string;
 }
 
@@ -45,7 +50,7 @@ export function newMessageId(seed: string): string {
 }
 
 /** Test hook to observe live sends without the network. */
-type Sender = (m: OutgoingMail) => Promise<{ id: string }>;
+type Sender = (m: OutgoingMail) => Promise<{ id: string; threadId?: string }>;
 let senderOverride: Sender | null = null;
 export function setSender(fn: Sender | null) {
   senderOverride = fn;
@@ -54,38 +59,29 @@ export function setSender(fn: Sender | null) {
 export async function sendMail(m: OutgoingMail): Promise<SendResult> {
   const recipients = m.to.filter(Boolean);
   const live = recipients.filter((r) => !isReservedDomain(r) && allowedLive(r));
-  if (config.emailMode !== "live" || live.length === 0 || (!config.resendApiKey && !senderOverride)) {
+  if (config.emailMode !== "live" || live.length === 0 || (!gmailConfigured() && !senderOverride)) {
     return { delivery: "SIMULATED", providerId: null, note: config.emailMode !== "live" ? "log mode" : "reserved or not allowlisted" };
   }
-  const headers: Record<string, string> = { "Message-ID": m.messageId };
-  if (m.inReplyTo) headers["In-Reply-To"] = m.inReplyTo;
-  if (m.references?.length) headers["References"] = m.references.join(" ");
   try {
     if (senderOverride) {
       const r = await senderOverride({ ...m, to: live });
-      return { delivery: "SENT", providerId: r.id };
+      return { delivery: "SENT", providerId: r.id, threadId: r.threadId ?? null };
     }
-    const { Resend } = await import("resend");
-    const resend = new Resend(config.resendApiKey);
-    const { data, error } = await resend.emails.send(
-      {
-        from: config.mailFrom,
-        to: live,
-        subject: m.subject,
-        text: m.text,
-        html: m.html,
-        replyTo: config.replyTo || undefined,
-        headers,
-      },
-      { idempotencyKey: m.idempotencyKey },
-    );
-    if (error || !data) {
-      console.warn(`[mail] send failed: ${error?.name ?? "unknown"}`);
-      return { delivery: "FAILED", providerId: null, note: error?.name };
-    }
-    return { delivery: "SENT", providerId: data.id };
+    const r = await gmailSend({
+      from: config.mailFrom,
+      to: live,
+      subject: m.subject,
+      text: m.text,
+      html: m.html,
+      messageId: m.messageId,
+      inReplyTo: m.inReplyTo,
+      references: m.references,
+      replyTo: config.replyTo || null,
+      threadId: m.threadId,
+    });
+    return { delivery: "SENT", providerId: r.id, threadId: r.threadId, messageIdHeader: r.messageIdHeader };
   } catch (e) {
-    console.warn(`[mail] send threw: ${(e as Error)?.name}`);
+    console.warn(`[mail] send failed: ${(e as Error)?.message?.slice(0, 40)}`);
     return { delivery: "FAILED", providerId: null };
   }
 }

@@ -2,7 +2,7 @@
 
 **Upload once. Hear back once.**
 
-A brand manager uploads one Excel roster. The Deal Desk emails every creator, reads their replies, negotiates inside the approved fee, escalates anything outside the brief, and sends her **one** summary email within two hours. Nothing above a creator's approved maximum can ever close.
+A brand manager uploads one Excel roster. The Deal Desk emails every creator from a Gmail account (OAuth), reads their replies, negotiates inside the approved fee, escalates anything outside the brief, and sends her **one** summary email within two hours. Nothing above a creator's approved maximum can ever close.
 
 - **Live app:** _add the Vercel URL here_ (no login)
 - **Health:** `GET /api/health` → `{ "ok": true }`
@@ -29,11 +29,11 @@ Six stages, one row per actor. Processing (plain code) is kept apart from the AI
 | **Neon** (Postgres) | | Saves invites | **3** Standard fee, brief, thread, rounds, history. **Max fee read by rules only, never sent to Gemini** | | | **7** Saves status, decision log, reply speed, reason |
 | **Rules engine** (`lib/engine`, also run by GitHub Actions) | | | | **4** Checks file, opt-out, closed invite. **6** Decides fee cap, 3-round limit, mode; output guard | | |
 | **Gemini** (words only) | | | | | **5** Drafts invite, classifies reply to JSON, writes reply wording | |
-| **Resend** (email in and out) | | Receives replies (webhook) | | | | **8** Sends invite, reply, reminder, ESCALATION, summary |
+| **Gmail (OAuth)** (email in and out) | | Inbox polled each tick for replies | | | | **8** Sends invite, reply, reminder, ESCALATION, summary |
 | **Review gate** (brand manager) | | | | | | **Human gate:** decides exclusivity, ad reuse, anything outside the brief |
 
 **Flow A (upload):** upload → read sheets → validate (bad file: stop, tell manager, nothing to creators) → save → context → Gemini drafts → guard → send.
-**Flow B (reply):** reply → webhook/simulator → match → context → Gemini classifies → rules decide → Gemini writes → guard → send + save. Escalations go to the manager.
+**Flow B (reply):** reply → Gmail inbox poll / simulator → match (Gmail thread, headers, `[INV-ID]` tag) → context → Gemini classifies → rules decide → Gemini writes → guard → send + save. Escalations go to the manager.
 **Flow C (timers):** tick → one reminder → NO_RESPONSE → deadline sweep → summary exactly once when every invite is closed.
 
 ## Architecture
@@ -42,7 +42,7 @@ Six stages, one row per actor. Processing (plain code) is kept apart from the AI
 app/                     Next.js App Router (UI + API routes)
   page.tsx               Deal Desk (upload, clock, board, drawer, ROI, scorecard)
   simulate/ outbox/ how-it-works/
-  api/ upload validate inbound webhooks/resend tick batches[/id[/summary]] outbox insights health template
+  api/ upload validate inbound tick batches[/id[/summary]] outbox insights health template
 lib/
   parse.ts      Excel/JSON → rows with Excel row numbers (SheetJS)
   validate.ts   every validation code, all errors at once
@@ -51,11 +51,13 @@ lib/
   classify.ts   Gemini structured JSON + heuristics merge
   compose.ts    Gemini drafts around a code-provided fee; hand-written templates as fallback; manager emails
   guard.ts      output guard on every creator email (subject tag, only the offer amount, banned words)
-  mail.ts       Resend adapter; log mode; reserved domains are never sent to (SIMULATED)
+  gmail.ts      Gmail API over OAuth (refresh token): send MIME, list/read/mark replies
+  mail.ts       mail adapter; log mode; reserved domains are never sent to (SIMULATED)
+  inbound.ts    inbox poller: each Gmail message processed once, then marked read
   engine.ts     createBatch, processReply, tick, summary (exactly once via compare-and-set)
   queue.ts      events table with FOR UPDATE SKIP LOCKED + GitHub repository_dispatch
   db.ts         node-postgres (Neon) in production, PGlite (in-process Postgres) for tests/local
-scripts/        run-engine.ts (Actions worker), migrate.ts, make-sample-files.ts
+scripts/        run-engine.ts (Actions worker), migrate.ts, make-sample-files.ts, gmail-auth.ts
 db/schema.sql   idempotent schema (also embedded in lib/schema.ts)
 tests/          rules, heuristics, guard, validation, scenarios G1–G30, contract
 .github/workflows/ ci.yml, engine.yml
@@ -82,8 +84,8 @@ See [`.env.example`](.env.example). The important ones:
 |---|---|---|
 | `DATABASE_URL` | – | Neon pooled URL. Without it the app uses in-process PGlite (local only). |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | `gemini-3.5-flash-lite` | AI on/off and model. App works fully without it. |
-| `RESEND_API_KEY`, `MAIL_FROM`, `REPLY_TO_ADDRESS`, `RESEND_WEBHOOK_SECRET` | – | Email out and in. |
-| `EMAIL_MODE` | `log` | `live` sends via Resend; `log` stores only. Reserved domains (`example.com`, `.test`) are never sent to. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `GMAIL_SENDER` | – | Gmail over OAuth: email out, and replies read from the inbox. |
+| `EMAIL_MODE` | `log` | `live` sends via Gmail; `log` stores only. Reserved domains (`example.com`, `.test`) are never sent to. |
 | `CRON_SECRET` | – | Auth for Vercel Cron / pinger on `/api/tick`. |
 | `REMINDER_AFTER_SECONDS` / `GIVE_UP_AFTER_SECONDS` / `SUMMARY_DEADLINE_SECONDS` | 2700 / 2700 / 7200 | Timers. |
 | `ALLOW_TIME_TRAVEL`, `ALLOW_TIMING_OVERRIDE`, `ALLOW_SIMULATED_REPLIES` | true | Test and demo controls. |
@@ -97,8 +99,7 @@ Full reference with examples: [docs/API.md](docs/API.md).
 | POST | `/api/upload` | multipart `file` (.xlsx) or raw body or JSON roster. 200 `{ok, batch_id, deadline_at, invites}`; 422 `{ok:false, errors:[{code, sheet, row, message}]}`; 400/413/415. |
 | POST | `/api/validate` | Dry run, same checks. |
 | POST | `/api/inbound` | Simulated creator reply `{from, subject, text}` → `{ok, matched_invite, state_after, action}`. |
-| POST | `/api/webhooks/resend` | Real inbound email (signature-verified, deduped). |
-| POST | `/api/tick` | Timers. `{ "fast_forward_seconds": 3000, "batch_id"?: "…" }`. |
+| POST | `/api/tick` | Reads new Gmail replies, then runs timers. `{ "fast_forward_seconds": 3000, "batch_id"?: "…" }`. |
 | GET | `/api/batches`, `/api/batches/:id?include=messages,decisions` | State. |
 | GET | `/api/batches/:id/summary` | `text/plain` summary lines (404 until sent); `?format=json`. |
 | GET | `/api/outbox?batch_id=` | Every email: `to, subject, kind, delivery, created_at, body_text`. |
@@ -106,7 +107,7 @@ Full reference with examples: [docs/API.md](docs/API.md).
 
 ## Tests
 
-`npm test` runs 107 tests with an in-process Postgres and AI disabled (deterministic):
+`npm test` runs 109 tests with an in-process Postgres and AI disabled (deterministic):
 
 - `rules.test.ts` – every rule, plus a sweep proving no fee above max is ever confirmed or offered.
 - `heuristics.test.ts` – money parsing, Hinglish, opt-out, out-of-brief, guard, templates pass the guard.
@@ -118,9 +119,9 @@ Full reference with examples: [docs/API.md](docs/API.md).
 
 1. Public GitHub repo; import into Vercel (framework: Next.js). Every push to `main` deploys.
 2. Neon: create a project, copy the **pooled** connection string into Vercel `DATABASE_URL`, then `DATABASE_URL=... npm run migrate` (the app also creates tables on first use).
-3. Resend: verify the sending domain, enable receiving, add a webhook for `email.received` pointing at `https://<app>/api/webhooks/resend`, copy its signing secret to `RESEND_WEBHOOK_SECRET`. Set `MAIL_FROM`, `REPLY_TO_ADDRESS`, `EMAIL_MODE=live`.
-4. GitHub repo secrets for `engine.yml`: `DATABASE_URL`, `GEMINI_API_KEY`, `RESEND_API_KEY`; variables `MAIL_FROM`, `REPLY_TO_ADDRESS`, `EMAIL_MODE`.
-5. External pinger (e.g. cron-job.org) calling `POST https://<app>/api/tick` every minute with header `x-cron-secret: <CRON_SECRET>`. GitHub schedules are best effort and free Vercel Cron runs once a day, so the pinger is the reliable timer. The dashboard and outbox also run due timers lazily on every view.
+3. Gmail (OAuth): in Google Cloud, enable the Gmail API, configure the OAuth consent screen (add the sending Gmail as a test user, or publish the app; in Testing mode refresh tokens expire after 7 days), create an OAuth client of type **Desktop app**. Run `GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… npm run gmail:auth`, sign in as the sending Gmail, copy the printed `GOOGLE_REFRESH_TOKEN`. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `GMAIL_SENDER`, `EMAIL_MODE=live` in Vercel. Replies come back to that inbox and are read on every tick (scopes: `gmail.send`, `gmail.modify`).
+4. GitHub repo secrets for `engine.yml`: `DATABASE_URL`, `GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`; variables `GMAIL_SENDER`, `EMAIL_MODE`.
+5. External pinger (e.g. cron-job.org) calling `POST https://<app>/api/tick` every minute (this also reads new Gmail replies) with header `x-cron-secret: <CRON_SECRET>`. GitHub schedules are best effort and free Vercel Cron runs once a day, so the pinger is the reliable timer. The dashboard and outbox also read the inbox (at most every 20 s) and run due timers lazily on every view.
 6. Open the live URL in a private window: no login wall.
 
 ## How a brand manager thinks (the playbook)

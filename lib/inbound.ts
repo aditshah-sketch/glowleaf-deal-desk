@@ -1,31 +1,27 @@
-// Real inbound email: Resend webhook carries metadata only, so we fetch the body.
+// Real inbound email: polls the Gmail inbox (OAuth) for unread creator replies.
+// Runs on every tick (external pinger, GitHub Actions worker, lazy dashboard views).
 import { config } from "./config";
 import { getDb } from "./db";
 import { processReply, type InboundResult } from "./engine";
+import { gmailConfigured, gmailGet, gmailListUnread, gmailMarkRead, type ReceivedEmail } from "./gmail";
 
-export interface ReceivedEmail {
-  from: string;
-  subject: string;
-  text: string | null;
-  html: string | null;
-  message_id: string | null;
-  headers: Record<string, string>;
+export type { ReceivedEmail };
+
+interface InboxProvider {
+  list: () => Promise<string[]>;
+  get: (id: string) => Promise<ReceivedEmail | null>;
+  markRead: (id: string) => Promise<void>;
+}
+let providerOverride: InboxProvider | null = null;
+/** Test hook: replace the inbox. */
+export function setInboxProvider(p: InboxProvider | null) {
+  providerOverride = p;
 }
 
-type Fetcher = (emailId: string) => Promise<ReceivedEmail | null>;
-let fetcherOverride: Fetcher | null = null;
-export function setReceivedFetcher(fn: Fetcher | null) {
-  fetcherOverride = fn;
-}
-
-export async function fetchReceived(emailId: string): Promise<ReceivedEmail | null> {
-  if (fetcherOverride) return fetcherOverride(emailId);
-  if (!config.resendApiKey) return null;
-  const { Resend } = await import("resend");
-  const resend = new Resend(config.resendApiKey);
-  const { data, error } = await resend.emails.receiving.get(emailId);
-  if (error || !data) return null;
-  return { from: data.from, subject: data.subject, text: data.text, html: data.html, message_id: data.message_id, headers: data.headers ?? {} };
+function provider(): InboxProvider | null {
+  if (providerOverride) return providerOverride;
+  if (!gmailConfigured()) return null;
+  return { list: () => gmailListUnread(), get: gmailGet, markRead: gmailMarkRead };
 }
 
 /** Returns false when this provider id was already processed (duplicate delivery). */
@@ -35,18 +31,71 @@ export async function markWebhookProcessed(providerId: string): Promise<boolean>
   return r.length > 0;
 }
 
-export async function processReceivedEmail(emailId: string): Promise<InboundResult | null> {
-  const mail = await fetchReceived(emailId);
-  if (!mail) throw new Error("RECEIVED_EMAIL_UNAVAILABLE");
-  const h = Object.fromEntries(Object.entries(mail.headers).map(([k, v]) => [k.toLowerCase(), v]));
+async function unmark(providerId: string) {
+  const db = await getDb();
+  await db.query(`delete from processed_webhooks where provider_id=$1`, [providerId]);
+}
+
+export async function processReceivedEmail(mail: ReceivedEmail): Promise<InboundResult> {
   return processReply({
     from: mail.from,
     subject: mail.subject,
     text: mail.text ?? "",
     html: mail.html,
-    message_id: mail.message_id ?? h["message-id"] ?? null,
-    in_reply_to: h["in-reply-to"] ?? null,
-    references: h["references"] ?? null,
-    provider_id: emailId,
+    message_id: mail.message_id,
+    in_reply_to: mail.in_reply_to,
+    references: mail.references,
+    thread_id: mail.threadId,
+    provider_id: mail.id,
   });
+}
+
+export interface PollResult {
+  enabled: boolean;
+  seen: number;
+  processed: number;
+  duplicates: number;
+  failed: number;
+}
+
+/** Each Gmail message is processed once (dedupe table), then marked read. */
+export async function pollInbox(): Promise<PollResult> {
+  const p = config.pollInbox ? provider() : null;
+  const out: PollResult = { enabled: !!p, seen: 0, processed: 0, duplicates: 0, failed: 0 };
+  if (!p) return out;
+  let ids: string[] = [];
+  try {
+    ids = await p.list();
+  } catch (e) {
+    console.warn(`[inbox] list failed: ${(e as Error)?.message?.slice(0, 40)}`);
+    return out;
+  }
+  out.seen = ids.length;
+  for (const id of ids) {
+    const key = `gmail:${id}`;
+    if (!(await markWebhookProcessed(key))) {
+      out.duplicates++;
+      await p.markRead(id).catch(() => undefined);
+      continue;
+    }
+    try {
+      const mail = await p.get(id);
+      if (mail) await processReceivedEmail(mail);
+      await p.markRead(id).catch(() => undefined);
+      out.processed++;
+    } catch (e) {
+      console.warn(`[inbox] message failed: ${(e as Error)?.name}`);
+      await unmark(key); // retry on the next poll
+      out.failed++;
+    }
+  }
+  return out;
+}
+
+let lastPoll = 0;
+/** Poll at most once per `minMs` per server instance (used by dashboard views). */
+export async function pollInboxThrottled(minMs = 20_000): Promise<PollResult | null> {
+  if (Date.now() - lastPoll < minMs) return null;
+  lastPoll = Date.now();
+  return pollInbox();
 }

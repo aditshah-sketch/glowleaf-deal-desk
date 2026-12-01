@@ -11,7 +11,7 @@ const ROWS: { actor: string; role: string; cells: (Cell | null)[] }[] = [
   { actor: "Neon Postgres", role: "state and history", cells: [null, { text: "Saves invites (PENDING)", tone: "data" }, { n: "3", text: "Standard fee, brief, thread, rounds, history. Max fee read by rules only, never sent to AI", tone: "data" }, null, null, { n: "7", text: "Saves status, decision log, reply speed, reason", tone: "data" }] },
   { actor: "Rules engine", role: "lib/engine · GitHub Actions worker", cells: [null, null, null, { n: "4·6", text: "Checks file, opt-out, closed invite. Decides fee cap, 3-round limit, mode. Output guard", tone: "code" }, null, null] },
   { actor: "Gemini", role: "reads and writes words only", cells: [null, null, null, null, { n: "5", text: "Drafts invite · classifies reply to JSON · writes reply wording", tone: "ai" }, null] },
-  { actor: "Resend", role: "email in and out", cells: [null, { text: "Receives creator replies (webhook)", tone: "mail" }, null, null, null, { n: "8", text: "Sends invite, reply, reminder, ESCALATION, summary", tone: "mail" }] },
+  { actor: "Gmail (OAuth)", role: "email in and out", cells: [null, { text: "Inbox polled each tick for creator replies", tone: "mail" }, null, null, null, { n: "8", text: "Sends invite, reply, reminder, ESCALATION, summary", tone: "mail" }] },
   { actor: "Review gate", role: "brand manager", cells: [null, null, null, null, null, { text: "HUMAN GATE: decides exclusivity, ad reuse, anything outside the brief", tone: "human" }] },
 ];
 
@@ -25,7 +25,7 @@ const TONE: Record<string, string> = {
 
 const FLOWS = [
   { name: "A · Upload to invites", steps: ["Upload", "Read sheets", "Validate (bad file: stop, tell manager)", "Save to Neon", "Context", "Gemini drafts", "Guard", "Send"] },
-  { name: "B · Reply loop", steps: ["Creator reply", "Webhook / simulator", "Match [INV-ID]", "Context", "Gemini classifies", "Rules decide", "Gemini writes", "Guard", "Send + save"] },
+  { name: "B · Reply loop", steps: ["Creator reply", "Gmail inbox poll / simulator", "Match [INV-ID]", "Context", "Gemini classifies", "Rules decide", "Gemini writes", "Guard", "Send + save"] },
   { name: "C · Timers and summary", steps: ["Tick", "Reminder (once)", "NO_RESPONSE", "Deadline sweep", "All closed?", "Summary, exactly once"] },
 ];
 

@@ -205,6 +205,7 @@ async function deliverOne(db: Db, m: MessageRow, opts: { useAi?: boolean }) {
   let extraMeta: Record<string, unknown> = {};
   let inReplyTo: string | null = null;
   let references: string[] = [];
+  let threadId: string | null = null;
   let suppressed = false;
 
   if (m.invite_uid && CREATOR_KINDS.includes(meta.creator_kind as CreatorKind)) {
@@ -237,6 +238,11 @@ async function deliverOne(db: Db, m: MessageRow, opts: { useAi?: boolean }) {
     );
     references = thread.map((t) => t.message_id_header);
     inReplyTo = references.length ? references[references.length - 1] : null;
+    const [t] = await db.query<{ thread_id: string }>(
+      `select meta->>'thread_id' as thread_id from messages where invite_uid=$1 and meta->>'thread_id' is not null and kind not in ('ESCALATION','SUMMARY') order by created_at desc limit 1`,
+      [m.invite_uid],
+    );
+    threadId = t?.thread_id ?? null;
   } else {
     body = String(meta.body ?? "");
   }
@@ -255,9 +261,12 @@ async function deliverOne(db: Db, m: MessageRow, opts: { useAi?: boolean }) {
       messageId: m.message_id_header ?? newMessageId(m.id),
       inReplyTo,
       references,
+      threadId,
     });
     delivery = r.delivery;
     providerId = r.providerId;
+    if (r.threadId) extraMeta.thread_id = r.threadId;
+    if (r.messageIdHeader) await db.query(`update messages set message_id_header=$2 where id=$1`, [m.id, r.messageIdHeader]);
   }
   await db.query(
     `update messages set body_text=$2, body_html=$3, delivery=$4, provider_id=$5, meta = coalesce(meta,'{}'::jsonb) || $6::jsonb where id=$1`,
@@ -390,6 +399,7 @@ export interface InboundInput {
   batch_id?: string | null;
   invite_uid?: string | null;
   provider_id?: string | null;
+  thread_id?: string | null;
   now?: Date;
   useAi?: boolean;
 }
@@ -434,7 +444,16 @@ export async function matchInvite(db: Db, input: InboundInput): Promise<InviteRo
     const r = await db.query<InviteRow>(`select * from invites where uid::text=$1`, [input.invite_uid]);
     if (r[0]) return r[0];
   }
-  // 1. Threading headers.
+  // 1a. Gmail thread id (most reliable for real replies).
+  if (input.thread_id) {
+    const r = await db.query<InviteRow>(
+      `select i.* from messages m join invites i on i.uid=m.invite_uid
+       where m.meta->>'thread_id' = $1 and m.kind not in ('ESCALATION','SUMMARY') order by m.created_at desc limit 1`,
+      [input.thread_id],
+    );
+    if (r[0]) return r[0];
+  }
+  // 1b. Threading headers.
   const refs = [
     ...(input.in_reply_to ? [input.in_reply_to] : []),
     ...(Array.isArray(input.references) ? input.references : (input.references ?? "").split(/\s+/)),
@@ -508,9 +527,9 @@ export async function processReply(input: InboundInput): Promise<InboundResult> 
 
   // Store the inbound message.
   await db.query(
-    `insert into messages (invite_uid, batch_id, direction, kind, to_email, from_email, subject, body_text, message_id_header, provider_id, delivery, created_at)
-     values ($1,$2,'IN','REPLY',$3,$4,$5,$6,$7,$8,'RECEIVED',$9)`,
-    [inv0.uid, inv0.batch_id, config.replyTo || null, from || inv0.creator_email, input.subject ?? null, rawText.slice(0, 10_000), input.message_id ?? null, input.provider_id ?? null, iso(now)],
+    `insert into messages (invite_uid, batch_id, direction, kind, to_email, from_email, subject, body_text, message_id_header, provider_id, delivery, meta, created_at)
+     values ($1,$2,'IN','REPLY',$3,$4,$5,$6,$7,$8,'RECEIVED',$9,$10)`,
+    [inv0.uid, inv0.batch_id, config.replyTo || config.gmailSender || null, from || inv0.creator_email, input.subject ?? null, rawText.slice(0, 10_000), input.message_id ?? null, input.provider_id ?? null, JSON.stringify(input.thread_id ? { thread_id: input.thread_id } : {}), iso(now)],
   );
 
   const base = { ok: true, matched_invite: inv0.invite_id, invite_uid: inv0.uid, batch_id: inv0.batch_id };

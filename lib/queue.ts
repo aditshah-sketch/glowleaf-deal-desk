@@ -2,9 +2,8 @@
 import { config } from "./config";
 import { getDb } from "./db";
 import { processReply, tick, type InboundInput } from "./engine";
-import { processReceivedEmail } from "./inbound";
 
-export type EventType = "PROCESS_UPLOAD" | "PROCESS_REPLY" | "TICK" | "RESEND_RECEIVED";
+export type EventType = "PROCESS_UPLOAD" | "PROCESS_REPLY" | "TICK";
 
 export async function enqueue(type: EventType, payload: Record<string, unknown>, status: "PENDING" | "DONE" = "PENDING"): Promise<number> {
   const db = await getDb();
@@ -29,9 +28,6 @@ type Handler = (payload: Record<string, unknown>) => Promise<void>;
 export const handlers: Partial<Record<EventType, Handler>> = {
   PROCESS_REPLY: async (p) => {
     await processReply(p as unknown as InboundInput);
-  },
-  RESEND_RECEIVED: async (p) => {
-    await processReceivedEmail(String(p.email_id));
   },
   TICK: async () => {
     await tick();

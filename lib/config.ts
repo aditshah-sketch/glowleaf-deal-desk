@@ -34,17 +34,27 @@ export const config = {
   get aiDisabled() {
     return bool("AI_DISABLED", false) || !this.geminiApiKey;
   },
-  get resendApiKey() {
-    return str("RESEND_API_KEY");
+  get googleClientId() {
+    return str("GOOGLE_CLIENT_ID");
   },
-  get resendWebhookSecret() {
-    return str("RESEND_WEBHOOK_SECRET");
+  get googleClientSecret() {
+    return str("GOOGLE_CLIENT_SECRET");
+  },
+  get googleRefreshToken() {
+    return str("GOOGLE_REFRESH_TOKEN");
+  },
+  get gmailSender() {
+    return str("GMAIL_SENDER");
   },
   get mailFrom() {
-    return str("MAIL_FROM", "Glowleaf Partnerships <partnerships@glowleaf.test>");
+    const sender = this.gmailSender || "partnerships@glowleaf.test";
+    return str("MAIL_FROM", `Glowleaf Partnerships <${sender}>`);
   },
   get replyTo() {
     return str("REPLY_TO_ADDRESS", "");
+  },
+  get pollInbox() {
+    return bool("POLL_INBOX", true);
   },
   get emailMode(): "live" | "log" {
     return str("EMAIL_MODE", "log") === "live" ? "live" : "log";

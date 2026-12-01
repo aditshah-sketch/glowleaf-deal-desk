@@ -18,7 +18,7 @@ const Body = z.object({
   invite_uid: z.string().uuid().nullable().optional(),
 });
 
-// Simulated creator reply (same path a real Resend webhook takes).
+// Simulated creator reply (same path a real Gmail reply takes).
 export const POST = safe(async (req: Request) => {
   if (!config.allowSimulatedReplies) return errorJson(403, "DISABLED", "Simulated replies are turned off.");
   let raw: unknown;

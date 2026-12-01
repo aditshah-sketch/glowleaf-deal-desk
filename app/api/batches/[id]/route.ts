@@ -2,6 +2,7 @@ import { config } from "@/lib/config";
 import { getDb } from "@/lib/db";
 import { tick, type MessageRow } from "@/lib/engine";
 import { errorJson, json, safe } from "@/lib/http";
+import { pollInboxThrottled } from "@/lib/inbound";
 import { computeStats, getBatch, publicInvite, publicMessage } from "@/lib/summary";
 
 export const maxDuration = 60;
@@ -14,6 +15,7 @@ export const GET = safe(async (req: Request, ctx: { params: Promise<{ id: string
   if (!r) return errorJson(404, "NOT_FOUND", "No batch with that id.");
   // Lazy timer: keeps the board current even if no external pinger is set up.
   if (r.batch.status === "RUNNING" && url.searchParams.get("tick") !== "0") {
+    await pollInboxThrottled();
     await tick({ batchId: id, useAi: false });
     r = (await getBatch(id))!;
   }

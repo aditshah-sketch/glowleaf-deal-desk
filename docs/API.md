@@ -55,19 +55,19 @@ Optional: `batch_id`, `invite_uid`, `in_reply_to`, `references`, `message_id`, `
 
 Unmatched replies return `{ "ok": true, "state_after": "UNMATCHED", "action": "STORED_UNMATCHED" }`. Replies to closed invites return `action: "IGNORED_TERMINAL"` and send nothing.
 
-## POST /api/webhooks/resend
+## Real replies (Gmail)
 
-Resend `email.received` webhook. Verifies the Svix signature with `RESEND_WEBHOOK_SECRET`, dedupes by email id, fetches the body via the Resend receiving API, processes inline; on failure leaves it queued for the GitHub Actions worker.
+There is no webhook: creator replies land in the Gmail inbox (`GMAIL_SENDER`) and are read on every `/api/tick` (and, throttled, on dashboard/outbox views). Each Gmail message is processed once and then marked read. Matching: Gmail thread → `In-Reply-To`/`References` → `[INV-xxx]` subject tag + sender → sender with one open invite → stored as unmatched.
 
 ## POST /api/tick (GET for Vercel Cron)
 
-Runs due timers: R13 one reminder, R14 NO_RESPONSE after the reminder, R15 deadline sweep, then sends any summary that is due.
+Reads new Gmail replies, then runs due timers: R13 one reminder, R14 NO_RESPONSE after the reminder, R15 deadline sweep, then sends any summary that is due.
 
 ```bash
 curl -X POST https://<app>/api/tick -H 'x-cron-secret: …' -H 'content-type: application/json' -d '{"fast_forward_seconds": 3000, "batch_id": "…"}'
 ```
 
-`fast_forward_seconds` treats "now" as that much later (needs `ALLOW_TIME_TRAVEL=true`). Response: `{ ok, now, reminders, no_response, deadline_closed, summaries, retried }`.
+`fast_forward_seconds` treats "now" as that much later (needs `ALLOW_TIME_TRAVEL=true`). Response: `{ ok, now, inbox:{seen, processed, duplicates, failed}, reminders, no_response, deadline_closed, summaries, retried }`.
 
 ## GET /api/batches · GET /api/batches/:id?include=messages,decisions
 

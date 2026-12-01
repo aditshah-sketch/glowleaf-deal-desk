@@ -2,6 +2,7 @@ import { config } from "@/lib/config";
 import { tick } from "@/lib/engine";
 import { errorJson, hasCronSecret, json, safe } from "@/lib/http";
 import { drain } from "@/lib/queue";
+import { pollInbox } from "@/lib/inbound";
 
 export const maxDuration = 300;
 
@@ -16,9 +17,10 @@ async function run(req: Request, body: Record<string, unknown>) {
     if (config.timeTravelRequiresSecret && !hasCronSecret(req)) return errorJson(401, "BAD_SECRET", "x-cron-secret is required for time travel.");
   }
   const now = new Date(Date.now() + ff * 1000);
+  const inbox = ff > 0 ? null : await pollInbox(); // read real replies before timers fire
   const result = await tick({ now, batchId });
   const drained = ff > 0 ? { processed: 0, failed: 0 } : await drain(10);
-  return json({ ok: true, fast_forward_seconds: ff, ...result, drained });
+  return json({ ok: true, fast_forward_seconds: ff, ...result, inbox, drained });
 }
 
 export const POST = safe(async (req: Request) => {

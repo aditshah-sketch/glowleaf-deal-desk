@@ -11,18 +11,18 @@
     "test": "vitest run",
     "engine": "tsx scripts/run-engine.ts",
     "migrate": "tsx scripts/migrate.ts",
-    "samples": "tsx scripts/make-sample-files.ts"
+    "samples": "tsx scripts/make-sample-files.ts",
+    "gmail:auth": "tsx scripts/gmail-auth.ts"
   },
   "dependencies": {
+    "@electric-sql/pglite": "0.3.14",
     "@google/genai": "1.31.0",
     "next": "16.4.6",
     "pg": "8.16.3",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "resend": "6.6.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "zod": "4.1.13",
-    "@electric-sql/pglite": "0.3.14"
+    "zod": "4.1.13"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

@@ -19,7 +19,10 @@ Every judgement call, with the reason. Defaults always keep the brief's behaviou
 
 | Decision | Why |
 |---|---|
-| **Next.js 16 on Vercel, Neon Postgres, Resend, Gemini** | As specified. |
+| **Next.js 16 on Vercel, Neon Postgres, Gmail (OAuth), Gemini** | As specified, except email: the team chose Gmail with OAuth instead of Resend. |
+| **Gmail inbound by polling** | Gmail push needs Google Cloud Pub/Sub; polling `in:inbox is:unread -from:me` on every tick (pinger each minute, Actions worker, throttled dashboard views) is simpler and fast enough for a 2-hour window. Each Gmail message id goes into `processed_webhooks` before processing (exactly once), is removed again on failure (retry next poll), and is marked read afterwards. |
+| **Gmail threading** | Replies are sent in the same Gmail `threadId`, with `In-Reply-To`/`References`; the real `Message-ID` is read back after sending because Gmail may rewrite it. Incoming replies match by Gmail thread first. |
+| **OAuth refresh token** | Obtained once with `npm run gmail:auth` (loopback flow, Desktop client). Scopes `gmail.send` + `gmail.modify` (read and mark as read). No login in the app itself. In Testing mode Google expires refresh tokens after 7 days: publish the consent screen or re-run before the demo/grading. |
 | **node-postgres** for Neon (pooled URL); **PGlite** (in-process Postgres) when `DATABASE_URL` is unset | One SQL dialect everywhere. Tests and a fresh clone run with zero setup. |
 | **Hybrid processing** | API routes process inline (instant results for automated tests) and nudge the GitHub Actions worker via `repository_dispatch`; the worker drains leftover queue items and runs timers. Same `lib/engine` module in both. |
 | **Outbox pattern** | Status changes and "email to send" rows commit in one transaction; delivery claims each row with compare-and-set (`QUEUED → SENDING`), so no email is sent twice even under concurrent calls. Stuck rows are retried by the next tick (with templates). |
