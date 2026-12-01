@@ -164,9 +164,12 @@ export interface ReceivedEmail {
   references: string | null;
 }
 
-/** Unread replies in the inbox, oldest first. Skips our own mail and bounces. */
+/** Unread mail in the inbox, oldest first. Skips bounces. */
 export async function gmailListUnread(max = 25): Promise<string[]> {
-  const q = encodeURIComponent("in:inbox is:unread -from:me newer_than:3d -from:mailer-daemon -from:noreply -from:no-reply");
+  // Our own outbound mail is filtered by Message-ID in the poller, so a creator replying from the
+  // same account (e.g. a test) is still picked up.
+  // Only threads that look like ours, so a shared inbox is left alone.
+  const q = encodeURIComponent("in:inbox is:unread newer_than:3d subject:(Glowleaf OR INV) -from:mailer-daemon -from:noreply -from:no-reply");
   const r = await api<{ messages?: { id: string }[] }>(`/messages?q=${q}&maxResults=${max}`);
   return (r.messages ?? []).map((m) => m.id).reverse();
 }

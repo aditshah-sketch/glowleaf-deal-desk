@@ -31,6 +31,14 @@ export async function markWebhookProcessed(providerId: string): Promise<boolean>
   return r.length > 0;
 }
 
+/** True for emails this app sent (e.g. a summary to a manager who is also the sender). */
+async function isOurOwnMessage(mail: ReceivedEmail): Promise<boolean> {
+  const db = await getDb();
+  const params = [mail.message_id ?? "", mail.id];
+  const r = await db.query(`select 1 from messages where direction='OUT' and (message_id_header=$1 or provider_id=$2) limit 1`, params);
+  return r.length > 0;
+}
+
 async function unmark(providerId: string) {
   const db = await getDb();
   await db.query(`delete from processed_webhooks where provider_id=$1`, [providerId]);
@@ -75,13 +83,14 @@ export async function pollInbox(): Promise<PollResult> {
     const key = `gmail:${id}`;
     if (!(await markWebhookProcessed(key))) {
       out.duplicates++;
-      await p.markRead(id).catch(() => undefined);
       continue;
     }
     try {
       const mail = await p.get(id);
-      if (mail) await processReceivedEmail(mail);
-      await p.markRead(id).catch(() => undefined);
+      const own = mail ? await isOurOwnMessage(mail) : false;
+      const result = mail && !own ? await processReceivedEmail(mail) : null;
+      // Only touch mail that belongs to the Deal Desk; anything else stays unread for the human.
+      if (own || result?.matched_invite) await p.markRead(id).catch(() => undefined);
       out.processed++;
     } catch (e) {
       console.warn(`[inbox] message failed: ${(e as Error)?.name}`);

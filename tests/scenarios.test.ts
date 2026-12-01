@@ -228,7 +228,7 @@ describe("scenarios G1–G30 (standard ₹10,000, max ₹14,000)", () => {
     expect(r1).toMatchObject({ processed: 1, duplicates: 1 });
     expect(r2).toMatchObject({ processed: 0, duplicates: 2 });
     expect((await inv(b)).final_fee).toBe(12000);
-    expect(read.length).toBeGreaterThan(0);
+    expect(read).toEqual(["m1"]);
   });
   it("G27 Gemini down or invalid JSON: heuristics and templates", async () => {
     setAiImpl(async () => {
@@ -280,5 +280,38 @@ describe("scenarios G1–G30 (standard ₹10,000, max ₹14,000)", () => {
     expect(rules).toEqual(["B1", "R10"]);
     expect(d.decisions[1].explanation).toMatch(/approved fee/);
     expect(JSON.stringify(d.invites)).not.toContain("max_fee");
+  });
+});
+
+describe("Gmail inbox edge cases", () => {
+  it("skips mail the app sent itself, but reads a reply from the same account", async () => {
+    const b = await start();
+    const db = await getDb();
+    const [invite] = await db.query<any>(`select * from messages where batch_id=$1 and kind='INVITE'`, [b]);
+    await db.query(`update messages set meta = meta || '{"thread_id":"t-9"}'::jsonb, provider_id='g-out' where id=$1`, [invite.id]);
+    const { pollInbox, setInboxProvider } = await import("@/lib/inbound");
+    setInboxProvider({
+      list: async () => ["g-out", "g-in"],
+      get: async (id) =>
+        id === "g-out"
+          ? { id, threadId: "t-9", from: "Glowleaf <me@school.test>", subject: invite.subject, text: "Fee: ₹10,000 Reply YES", html: null, message_id: invite.message_id_header, in_reply_to: null, references: null }
+          : { id, threadId: "t-9", from: "me@school.test", subject: "Re: " + invite.subject, text: "yes", html: null, message_id: "<reply@x>", in_reply_to: invite.message_id_header, references: null },
+      markRead: async () => undefined,
+    });
+    await pollInbox();
+    // An unrelated unread email is processed as unmatched and left unread.
+    const read: string[] = [];
+    setInboxProvider({
+      list: async () => ["g-other"],
+      get: async (id) => ({ id, threadId: "t-x", from: "friend@school.test", subject: "INV-xyz lunch?", text: "lunch?", html: null, message_id: "<o@x>", in_reply_to: null, references: null }),
+      markRead: async (id) => {
+        read.push(id);
+      },
+    });
+    await pollInbox();
+    setInboxProvider(null);
+    expect(read).toEqual([]);
+    expect((await inv(b)).state).toBe("CONFIRMED");
+    expect((await inv(b)).final_fee).toBe(10000);
   });
 });

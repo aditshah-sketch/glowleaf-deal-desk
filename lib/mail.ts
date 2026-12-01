@@ -37,7 +37,8 @@ function allowedLive(email: string): boolean {
   if (list.length === 0) return true;
   const e = email.toLowerCase();
   const domain = e.split("@")[1] ?? "";
-  return list.some((a) => a === e || a === domain || (a.startsWith("@") && a.slice(1) === domain));
+  const base = e.replace(/\+[^@]*@/, "@"); // name+tag@x → name@x
+  return list.some((a) => a === e || a === base || a === domain || (a.startsWith("@") && a.slice(1) === domain));
 }
 
 export function mailDomain(): string {
