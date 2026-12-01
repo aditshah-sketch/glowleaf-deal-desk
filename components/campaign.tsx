@@ -73,7 +73,7 @@ export function RunHeader({ data, actions }: { data: BatchData; actions?: React.
           <h1 className="mt-1.5 text-[22px] font-semibold tracking-tight sm:truncate">{campaignName(data)}</h1>
           {first && (
             <p className="mt-0.5 text-[13px] text-leaf-100/80">
-              {first.deliverables} · post by {first.post_deadline} · {data.invites.length} creators
+              {first.deliverables} · post by {first.post_deadline} · {data.invites.length} creator{data.invites.length === 1 ? "" : "s"}
             </p>
           )}
         </div>
