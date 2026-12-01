@@ -4,7 +4,8 @@
 
 A brand manager uploads one Excel roster. The Deal Desk emails every creator from a Gmail account (OAuth), reads their replies, negotiates inside the approved fee, escalates anything outside the brief, and sends her **one** summary email within two hours. Nothing above a creator's approved maximum can ever close.
 
-- **Live app:** _add the Vercel URL here_ (no login)
+- **Live app:** https://glowleaf-deal-desk.vercel.app (no login)
+- **Repo:** https://github.com/aditshah-sketch/glowleaf-deal-desk
 - **Health:** `GET /api/health` → `{ "ok": true }`
 - **Pages:** `/` Deal Desk · `/simulate` creator simulator + clock · `/outbox` every email · `/how-it-works` 3 P's and component map
 
@@ -107,7 +108,7 @@ Full reference with examples: [docs/API.md](docs/API.md).
 
 ## Tests
 
-`npm test` runs 109 tests with an in-process Postgres and AI disabled (deterministic):
+`npm test` runs 110 tests with an in-process Postgres and AI disabled (deterministic):
 
 - `rules.test.ts` – every rule, plus a sweep proving no fee above max is ever confirmed or offered.
 - `heuristics.test.ts` – money parsing, Hinglish, opt-out, out-of-brief, guard, templates pass the guard.
