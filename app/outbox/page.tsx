@@ -1,6 +1,6 @@
 import Outbox from "@/components/Outbox";
 
-export const metadata = { title: "Outbox · Glowleaf Deal Desk" };
+export const metadata = { title: "Messages" };
 
 export default function Page() {
   return <Outbox />;

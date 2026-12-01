@@ -1,5 +1,7 @@
-import DealDesk from "@/components/DealDesk";
+import Overview from "@/components/Overview";
+
+export const metadata = { title: "Overview" };
 
 export default function Page() {
-  return <DealDesk />;
+  return <Overview />;
 }

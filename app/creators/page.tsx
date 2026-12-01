@@ -1,0 +1,7 @@
+import Creators from "@/components/Creators";
+
+export const metadata = { title: "Creators" };
+
+export default function Page() {
+  return <Creators />;
+}

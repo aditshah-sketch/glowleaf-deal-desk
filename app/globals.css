@@ -1,34 +1,106 @@
 @import "tailwindcss";
 
+/* Glowleaf Connect design tokens */
 :root {
-  --bg: #ffffff;
-  --ink: #17231d;
-  --muted: #5d6b63;
-  --line: #e3e9e5;
-  --soft: #f5f8f6;
-  --leaf: #1d4d3a;
-  --leaf-2: #2f6f55;
-  --mint: #e7f3ec;
+  --canvas: #f6f7f4;
+  --surface: #ffffff;
+  --surface-2: #fafbf9;
+  --line: #e5e9e4;
+  --line-strong: #d5dbd4;
+  --ink: #0f1f17;
+  --ink-2: #33433a;
+  --muted: #5d6c63;
+  --subtle: #8b978f;
+
+  --leaf-950: #082a1f;
+  --leaf-900: #0e3b2c;
+  --leaf-800: #134a37;
+  --leaf-700: #17573f;
+  --leaf-600: #1f6e50;
+  --leaf-500: #2e8a63;
+  --leaf-200: #c9e6d6;
+  --leaf-100: #e3f1ea;
+  --leaf-50: #f1f8f4;
+
+  --dew: #f6ece3;
+  --clay: #c9734a;
+
+  --shadow-sm: 0 1px 2px rgba(15, 31, 23, 0.05);
+  --shadow-md: 0 1px 2px rgba(15, 31, 23, 0.04), 0 4px 12px rgba(15, 31, 23, 0.06);
+  --shadow-lg: 0 8px 30px rgba(15, 31, 23, 0.12);
 }
 
 @theme inline {
-  --color-bg: var(--bg);
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-line: var(--line);
-  --color-soft: var(--soft);
-  --color-leaf: var(--leaf);
-  --color-leaf-2: var(--leaf-2);
-  --color-mint: var(--mint);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-leaf-950: var(--leaf-950);
+  --color-leaf-900: var(--leaf-900);
+  --color-leaf-800: var(--leaf-800);
+  --color-leaf-700: var(--leaf-700);
+  --color-leaf-600: var(--leaf-600);
+  --color-leaf-500: var(--leaf-500);
+  --color-leaf-200: var(--leaf-200);
+  --color-leaf-100: var(--leaf-100);
+  --color-leaf-50: var(--leaf-50);
+  --color-dew: var(--dew);
+  --color-clay: var(--clay);
+  /* legacy aliases used by older components */
+  --color-leaf: var(--leaf-800);
+  --color-leaf-2: var(--leaf-600);
+  --color-mint: var(--leaf-100);
+  --color-soft: var(--surface-2);
+  --shadow-card: var(--shadow-md);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-html { color-scheme: light; }
+html {
+  color-scheme: light;
+}
 body {
-  background: var(--bg);
+  background: var(--canvas);
   color: var(--ink);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
-:focus-visible { outline: 2px solid var(--leaf-2); outline-offset: 2px; border-radius: 6px; }
-.num { font-variant-numeric: tabular-nums; }
+:focus-visible {
+  outline: 2px solid var(--leaf-500);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.shimmer {
+  background: linear-gradient(90deg, #eef1ed 0%, #f6f8f5 50%, #eef1ed 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@keyframes slide-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.slide-in {
+  animation: slide-in 0.22s ease-out;
+}
+@keyframes fade-up {
+  from { transform: translateY(4px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.fade-up {
+  animation: fade-up 0.25s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shimmer, .slide-in, .fade-up { animation: none; }
+}

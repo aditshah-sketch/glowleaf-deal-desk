@@ -1,4 +1,4 @@
-export const metadata = { title: "How it works · Glowleaf Deal Desk" };
+export const metadata = { title: "How it works" };
 
 const STAGES = ["1 Trigger", "2 Input", "3 Context", "4 Processing", "5 AI", "6 Output"];
 
@@ -33,7 +33,7 @@ export default function Page() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">How it works</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight">How it works</h1>
         <p className="text-sm text-muted">Upload once. Hear back once. Code owns money and status; the AI only reads and writes words.</p>
       </div>
 
@@ -43,7 +43,7 @@ export default function Page() {
           { h: "Problem", t: "About nine days to lock a campaign, so launch windows are missed. One deal in four closes above the approved rate. No view of who is still being chased." },
           { h: "Promise", t: "She uploads one Excel file and hears back once, within two hours, with every creator confirmed or clearly accounted for. Nothing above a creator’s approved maximum ever closes." },
         ].map((p) => (
-          <div key={p.h} className="rounded-xl border border-line p-5">
+          <div key={p.h} className="rounded-xl border border-line bg-surface p-5 shadow-[var(--shadow-sm)]">
             <div className="text-xs font-semibold uppercase tracking-wider text-leaf-2">{p.h}</div>
             <p className="mt-2 text-sm text-ink">{p.t}</p>
           </div>
@@ -53,7 +53,7 @@ export default function Page() {
       <section>
         <h2 className="text-lg font-semibold">Component map</h2>
         <p className="text-sm text-muted mb-3">One row per actor, one column per stage. Numbers follow the path from trigger to output.</p>
-        <div className="overflow-x-auto rounded-xl border border-line">
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-[var(--shadow-sm)]">
           <table className="min-w-[960px] w-full border-collapse text-xs">
             <thead>
               <tr className="bg-soft">
@@ -106,7 +106,7 @@ export default function Page() {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Three flows, one chain</h2>
         {FLOWS.map((f) => (
-          <div key={f.name} className="rounded-xl border border-line p-4">
+          <div key={f.name} className="rounded-xl border border-line bg-surface p-4 shadow-[var(--shadow-sm)]">
             <div className="text-sm font-semibold mb-2">{f.name}</div>
             <ol className="flex flex-wrap items-center gap-1.5 text-xs">
               {f.steps.map((s, i) => (
@@ -121,7 +121,7 @@ export default function Page() {
       </section>
 
       <section className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-xl border border-line p-5">
+        <div className="rounded-xl border border-line bg-surface p-5 shadow-[var(--shadow-sm)]">
           <h2 className="text-sm font-semibold">Money rules (code, not AI)</h2>
           <ul className="mt-2 space-y-1.5 text-sm text-ink list-disc pl-5">
             <li>Offer the standard fee first.</li>
@@ -131,7 +131,7 @@ export default function Page() {
             <li>Every fee in every email is passed in by code and checked by the guard.</li>
           </ul>
         </div>
-        <div className="rounded-xl border border-line p-5">
+        <div className="rounded-xl border border-line bg-surface p-5 shadow-[var(--shadow-sm)]">
           <h2 className="text-sm font-semibold">How a brand manager thinks</h2>
           <ul className="mt-2 space-y-1.5 text-sm text-ink list-disc pl-5">
             <li>Close fast by default; Save money tries one in-between counter, only for keen creators.</li>
