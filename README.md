@@ -1,13 +1,25 @@
-# Glowleaf Deal Desk
+# Glowleaf Connect
+
+*Creator deal desk for Glowleaf Skincare (repo: `glowleaf-deal-desk`).*
 
 **Upload once. Hear back once.**
 
-A brand manager uploads one Excel roster. The Deal Desk emails every creator from a Gmail account (OAuth), reads their replies, negotiates inside the approved fee, escalates anything outside the brief, and sends her **one** summary email within two hours. Nothing above a creator's approved maximum can ever close.
+A brand manager uploads one Excel roster. Glowleaf Connect emails every creator from a Gmail account (OAuth), reads their replies, negotiates inside the approved fee, escalates anything outside the brief, and sends her **one** summary email within two hours. Nothing above a creator's approved maximum can ever close.
 
 - **Live app:** https://glowleaf-deal-desk.vercel.app (no login)
 - **Repo:** https://github.com/aditshah-sketch/glowleaf-deal-desk
 - **Health:** `GET /api/health` → `{ "ok": true }`
-- **Pages:** `/` Deal Desk · `/simulate` creator simulator + clock · `/outbox` every email · `/how-it-works` 3 P's and component map
+- **Screens:**
+  | Path | Screen |
+  |---|---|
+  | `/` | **Overview**: totals across campaigns and the latest campaign in full |
+  | `/campaigns` | **Campaigns**: every roster uploaded, with status, mode and progress |
+  | `/campaigns/new` | **New campaign** wizard: 1 upload and check the roster, 2 choose negotiation style, 3 review and launch |
+  | `/campaigns/:id` | **Campaign**: deal clock, KPIs, creator table with filters, “Needs your decision” queue, pipeline, impact (ROI) and signals; click a creator for one timeline of emails and decisions |
+  | `/creators` | **Creators**: scorecard across campaigns (accept rate, reply speed, ask vs standard, repeat creators) |
+  | `/outbox` | **Messages**: every email sent or recorded, with delivery status and full body |
+  | `/simulate` | **Simulator**: reply as a creator and move the clock (+50 / +100 / +125 min) |
+  | `/how-it-works` | The 3 P’s, the component map and the money rules |
 
 ## The 3 P's
 
@@ -41,8 +53,14 @@ Six stages, one row per actor. Processing (plain code) is kept apart from the AI
 
 ```
 app/                     Next.js App Router (UI + API routes)
-  page.tsx               Deal Desk (upload, clock, board, drawer, ROI, scorecard)
-  simulate/ outbox/ how-it-works/
+  layout.tsx             App shell (sidebar, system status)
+  page.tsx               Overview
+  campaigns/             list · new (wizard) · [id] (campaign view)
+  creators/ outbox/ simulate/ how-it-works/
+components/
+  ui.tsx                 design-system primitives (Button, Card, Kpi, Badge, StateChip, Skeleton, EmptyState, ErrorState…)
+  campaign.tsx           campaign building blocks (header + deal clock, board, needs-you, pipeline, impact, timeline drawer)
+  AppShell, Overview, CampaignList, CampaignDetail, NewCampaign, Creators, Outbox, Simulator
   api/ upload validate inbound tick batches[/id[/summary]] outbox insights health template
 lib/
   parse.ts      Excel/JSON → rows with Excel row numbers (SheetJS)
@@ -135,5 +153,9 @@ Full reference with examples: [docs/API.md](docs/API.md).
 6. **Fee drift:** when many creators ask above standard, update the fees on file.
 7. **Slots vs target:** the clock card warns when confirmations fall behind.
 8. **Creator scorecard** with a repeat-creator tag across campaigns.
+
+## Design
+
+Light, calm console for a busy manager: a deep-leaf green brand colour on a soft off-white canvas, Geist type, status chips with colour **and** text, one primary action per screen, and loading, empty and error states on every screen. Fully keyboard accessible (rows and buttons are focusable, the timeline drawer closes on Esc) and responsive down to phone width.
 
 See also [DECISIONS.md](DECISIONS.md), [PLAN.md](PLAN.md) and [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).

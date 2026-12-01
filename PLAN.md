@@ -9,6 +9,7 @@
 - [x] **M6** UI: Deal Desk (upload, clock, board, drawer, needs-you, ROI, fee drift, decline reasons, scorecard), simulator, outbox, how-it-works
 - [x] **M7** Hardening: concurrency/idempotency, injection, Gemini-down, guard, size/type limits, keyboard/ARIA pass
 - [x] **M8** Live deploy: public GitHub repo, Vercel linked to it (auto-deploy on push), Neon Postgres, Gmail OAuth (send + inbox), live end-to-end checks
+- [x] UI/UX: Glowleaf Connect redesign (app shell, Overview, Campaigns, wizard, campaign view with timeline, Creators, Messages, Simulator)
 - [ ] Push `.github/workflows` (needs a token with `workflow` scope)
 - [ ] External pinger every minute (cron-job.org)
 - [ ] Demo video
