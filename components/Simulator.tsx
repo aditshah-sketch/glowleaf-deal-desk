@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Clock3, FlaskConical, Loader2, Send } from "lucide-react";
+import { ArrowRight, Clock3, FlaskConical, Loader2, Lock, Send } from "lucide-react";
 import { Avatar, Button, Card, EmptyState, PageHeader, RULE_TEXT, StateChip, cx, getJson, inr } from "./ui";
 import type { BatchListItem, Invite } from "./types";
 
@@ -34,6 +34,7 @@ export default function Simulator() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<LogLine[]>([]);
+  const [canTravel, setCanTravel] = useState(true);
 
   useEffect(() => {
     getJson<{ batches: BatchListItem[] }>("/api/batches")
@@ -47,9 +48,10 @@ export default function Simulator() {
 
   const load = useCallback(async () => {
     if (!batchId) return;
-    const r = await getJson<{ ok: boolean; invites: Invite[] }>(`/api/batches/${batchId}?tick=0`).catch(() => null);
+    const r = await getJson<{ ok: boolean; invites: Invite[]; time_travel_allowed?: boolean }>(`/api/batches/${batchId}?tick=0`).catch(() => null);
     if (r?.ok) {
       setInvites(r.invites);
+      setCanTravel(r.time_travel_allowed !== false);
       setUid((u) => (u && r.invites.some((i) => i.uid === u) ? u : r.invites[0]?.uid ?? ""));
     }
   }, [batchId]);
@@ -160,13 +162,19 @@ export default function Simulator() {
             <Card title="3 · Move the clock" subtitle="Jumps are measured from now. Reminder after 45 min of silence, no response 45 min later, everything settles at 2 hours.">
               <div className="grid grid-cols-3 gap-2">
                 {JUMPS.map((j) => (
-                  <button key={j.label} onClick={() => jump(j.seconds)} disabled={busy || !batchId} className="rounded-xl bg-surface p-3 text-left ring-1 ring-line transition hover:bg-surface-2 disabled:opacity-50">
+                  <button key={j.label} onClick={() => jump(j.seconds)} disabled={busy || !batchId || !canTravel} className="rounded-xl bg-surface p-3 text-left ring-1 ring-line transition hover:bg-surface-2 disabled:opacity-50">
                     <Clock3 className="h-4 w-4 text-leaf-700" />
                     <div className="mt-2 text-[14px] font-semibold">{j.label}</div>
                     <div className="text-[11.5px] text-muted">{j.hint}</div>
                   </button>
                 ))}
               </div>
+              {!canTravel && (
+                <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-[12.5px] text-amber-900 ring-1 ring-inset ring-amber-200">
+                  <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  This campaign emails real people, so its clock can’t be moved forward: reminders and the summary would go out early. It runs on the real two-hour timeline. Time travel works for campaigns that use test addresses (example.com, .test).
+                </p>
+              )}
             </Card>
             <Card title="Activity" subtitle="What the desk decided, newest first">
               {log.length === 0 ? (

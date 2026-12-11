@@ -67,7 +67,7 @@ Reads new Gmail replies, then runs due timers: R13 one reminder, R14 NO_RESPONSE
 curl -X POST https://<app>/api/tick -H 'x-cron-secret: …' -H 'content-type: application/json' -d '{"fast_forward_seconds": 3000, "batch_id": "…"}'
 ```
 
-`fast_forward_seconds` treats "now" as that much later (needs `ALLOW_TIME_TRAVEL=true`). Response: `{ ok, now, inbox:{seen, processed, duplicates, failed}, reminders, no_response, deadline_closed, summaries, retried }`.
+`fast_forward_seconds` treats "now" as that much later (needs `ALLOW_TIME_TRAVEL=true`). It only applies to campaigns whose recipients are all test addresses (example.com, .test …): for a campaign with real recipients it returns **403** `TIME_TRAVEL_REAL_RECIPIENTS`, and without `batch_id` only test-only campaigns are moved (`batches_moved` in the response). A request with a valid `x-cron-secret` header may fast-forward any campaign. Response: `{ ok, now, inbox:{seen, processed, duplicates, failed}, reminders, no_response, deadline_closed, summaries, retried }`.
 
 ## GET /api/batches · GET /api/batches/:id?include=messages,decisions
 

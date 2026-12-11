@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { tick, type MessageRow } from "@/lib/engine";
 import { errorJson, json, safe } from "@/lib/http";
 import { pollInboxThrottled } from "@/lib/inbound";
+import { isTestOnlyBatch } from "@/lib/timetravel";
 import { computeStats, getBatch, publicInvite, publicMessage } from "@/lib/summary";
 
 export const maxDuration = 60;
@@ -25,6 +26,7 @@ export const GET = safe(async (req: Request, ctx: { params: Promise<{ id: string
     batch: r.batch,
     invites: r.invites.map(publicInvite),
     stats: computeStats(r.batch, r.invites, config.keenSeconds),
+    time_travel_allowed: config.allowTimeTravel && (await isTestOnlyBatch(id)),
   };
   if (include.has("messages")) {
     const msgs = await db.query<MessageRow>(`select * from messages where batch_id=$1 order by created_at asc`, [id]);

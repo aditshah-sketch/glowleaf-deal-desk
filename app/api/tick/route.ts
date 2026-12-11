@@ -3,6 +3,7 @@ import { tick } from "@/lib/engine";
 import { errorJson, hasCronSecret, json, safe } from "@/lib/http";
 import { drain } from "@/lib/queue";
 import { pollInbox } from "@/lib/inbound";
+import { isTestOnlyBatch, testOnlyRunningBatches } from "@/lib/timetravel";
 
 export const maxDuration = 300;
 
@@ -17,6 +18,33 @@ async function run(req: Request, body: Record<string, unknown>) {
     if (config.timeTravelRequiresSecret && !hasCronSecret(req)) return errorJson(401, "BAD_SECRET", "x-cron-secret is required for time travel.");
   }
   const now = new Date(Date.now() + ff * 1000);
+
+  // Fast-forward only rushes campaigns whose recipients are all test addresses,
+  // unless the caller holds the cron secret (scripted tests).
+  if (ff > 0 && !hasCronSecret(req)) {
+    if (batchId) {
+      if (!(await isTestOnlyBatch(batchId))) {
+        return errorJson(
+          403,
+          "TIME_TRAVEL_REAL_RECIPIENTS",
+          "This campaign emails real people, so its clock can't be moved forward. Time travel only works for campaigns that use test addresses (example.com, .test).",
+        );
+      }
+    } else {
+      const ids = await testOnlyRunningBatches();
+      const totals = { now: now.toISOString(), reminders: 0, no_response: 0, deadline_closed: 0, summaries: 0, retried: 0 };
+      for (const id of ids) {
+        const r = await tick({ now, batchId: id });
+        totals.reminders += r.reminders;
+        totals.no_response += r.no_response;
+        totals.deadline_closed += r.deadline_closed;
+        totals.summaries += r.summaries;
+        totals.retried += r.retried;
+      }
+      return json({ ok: true, fast_forward_seconds: ff, ...totals, batches_moved: ids.length, inbox: null, drained: { processed: 0, failed: 0 } });
+    }
+  }
+
   const inbox = ff > 0 ? null : await pollInbox(); // read real replies before timers fire
   const result = await tick({ now, batchId });
   const drained = ff > 0 ? { processed: 0, failed: 0 } : await drain(10);
